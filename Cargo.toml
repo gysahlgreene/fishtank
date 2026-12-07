@@ -1,0 +1,19 @@
+[package]
+name = "fishtank"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Fishtank in your terminal"
+license = "MIT"
+repository = "https://github.com/gysahlgreene/fishtank"
+readme = "README.md"
+keywords = ["terminal", "aquarium", "fishtank", "tui"]
+categories = ["command-line-utilities"]
+publish = false # the name "fishtank" on crates.io belongs to an unrelated program
+
+[dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

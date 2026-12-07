@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release
+      # Run it for two seconds in a pretend terminal: it must draw frames, and when told to quit it
+      # must put the terminal back as it found it.
+      - name: Smoke test
+        shell: bash
+        run: |
+          if [ "$(uname)" = Darwin ]; then
+            (sleep 2; printf q) | script -q /dev/null ./target/release/fishtank > out.bin
+          else
+            (sleep 2; printf q) | script -qec ./target/release/fishtank /dev/null > out.bin
+          fi
+          frames=$(LC_ALL=C grep -ao $'\x1b\\[?2026h' out.bin | wc -l)
+          echo "frames drawn: $frames"
+          [ "$frames" -gt 10 ]
+          LC_ALL=C grep -aq $'\x1b\\[?25h\x1b\\[?1049l' out.bin
