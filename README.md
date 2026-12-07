@@ -1,5 +1,7 @@
 # Fishtank in your terminal
 
+![fishtank](docs/demo.gif)
+
 ## Install
 
 **Homebrew** (macOS and Linux)
