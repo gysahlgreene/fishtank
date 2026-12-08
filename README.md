@@ -15,10 +15,10 @@ brew install gysahlgreene/tap/fishtank
 `fishtank` somewhere on your `PATH`. There are builds for Apple silicon and Intel Macs, and for
 x86-64 and ARM Linux.
 
-**From source** (needs Rust 1.85 or later)
+**Cargo** (needs Rust 1.85 or later)
 
 ```sh
-cargo install --git https://github.com/gysahlgreene/fishtank
+cargo install fish-tank
 ```
 
 ## Use

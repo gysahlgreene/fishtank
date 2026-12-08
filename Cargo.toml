@@ -1,5 +1,5 @@
 [package]
-name = "fishtank"
+name = "fish-tank"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
@@ -9,7 +9,12 @@ repository = "https://github.com/gysahlgreene/fishtank"
 readme = "README.md"
 keywords = ["terminal", "aquarium", "fishtank", "tui"]
 categories = ["command-line-utilities"]
-publish = false # the name "fishtank" on crates.io belongs to an unrelated program
+exclude = ["docs/", ".github/"]
+
+# crates.io already has an unrelated "fishtank", so the package is fish-tank; the command stays fishtank
+[[bin]]
+name = "fishtank"
+path = "src/main.rs"
 
 [dependencies]
 
