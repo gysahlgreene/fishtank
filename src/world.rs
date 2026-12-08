@@ -19,6 +19,7 @@ pub struct World {
     pub visitor: Option<Visitor>, pub next_event: f32, pub egg: Option<usize>, // egg: which surprise comes next, if chosen
     pub decor: Vec<Decor>, pub cache: Vec<Option<Blit>>, pub frame: usize, // cache: the last drawing of each thing in decor
     pub crabs: Vec<Crab>,
+    pub flakes: Vec<V>, pub feeding: Option<(f32, f32)>, pub eaten: usize, // feeding: seconds of food still to fall, and where along the tank
     pub solo: usize, pub festive: bool, // solo: how many of the first fish swim alone. festive: it is December
 }
 
@@ -93,7 +94,7 @@ impl World {
         }).collect();
         World { w, h, t: 0.0, spread, fish, jellies, kelp, bubbles: vec![], pebbles, castle_at,
             chest_at, chest_open: 0.0, chest_timer: rng.range(12.0, 30.0), cache: decor.iter().map(|_| None).collect(), decor, frame: 0, crabs,
-            visitor: None, next_event: rng.range(45.0, 120.0), egg: None, solo, festive: month() == 12, rng }
+            visitor: None, next_event: rng.range(40.0, 90.0), egg: None, flakes: vec![], feeding: None, eaten: 0, solo, festive: month() == 12, rng }
     }
 
     pub fn cam(&self) -> Cam { Cam::new(V(0.6 * (self.t * 0.13).sin(), 0.1 * (self.t * 0.1).sin(), 0.0), self.w, self.h) } // a slow sway, so depth shows
@@ -113,6 +114,10 @@ impl World {
                 let gap = V(0.0, -0.1, 3.4) - f.pos;
                 if f.peek > 4.5 && dot(gap, gap).sqrt() > 0.8 { (f.target, f.cruise) = (f.pos + gap, 1.0); } else { (f.target, f.cruise, f.peek) = (f.pos + V(0.0, 0.0, -2.0), 0.02, f.peek.min(4.5)); }
                 f.timer = if f.peek > 0.0 { 1.0 } else { -1.0 }; // no wandering off until it is done
+            }
+            if f.leader.is_none() && f.peek <= 0.0 && f.sp < SHARK && !self.flakes.is_empty() {
+                // feeding time: everyone makes for a flake of their own
+                (f.target, f.cruise, f.timer) = (self.flakes[k % self.flakes.len()], 1.3, 1.0);
             }
             let mut to = f.target - f.pos;
             if let Some(l) = f.leader {
@@ -177,17 +182,20 @@ impl World {
         // once in a long while something unusual happens
         self.next_event -= dt;
         if self.next_event < 0.0 && self.visitor.is_none() {
-            self.next_event = self.rng.range(90.0, 240.0);
-            let kind = self.egg.take().unwrap_or((self.rng.f() * 4.0) as usize % 4);
-            if kind == 4 {
+            self.next_event = self.rng.range(60.0, 160.0);
+            let kind = self.egg.take().unwrap_or([0, 1, 2, 3, 5, 5, 6][(self.rng.f() * 7.0) as usize % 7]); // food comes round most often
+            if kind == 5 {
+                self.feeding = Some((7.0, self.rng.range(-0.5, 0.5) * self.spread * 8.0)); // a pinch of food is dropped in
+            } else if kind == 4 {
                 self.chest_timer = 5.0; // only when asked for: the chest opens right away
             } else if kind == 3 {
                 let k = (self.rng.f() * self.solo as f32) as usize % self.solo.max(1);
                 self.fish[k].peek = 14.0; // one fish comes to have a look at you
             } else {
                 let dir = if self.rng.f() < 0.5 { 1.0 } else { -1.0 };
+                let kind = if kind == 6 { 3 } else { kind }; // the jellyfish are the fourth kind of visitor
                 let z = VISITOR_DEPTH[kind];
-                self.visitor = Some(Visitor { kind, pos: V(-dir * (self.spread * z + VISITOR_LENGTH[kind]), self.rng.range(0.12, 0.28) * z, z), dir, age: 0.0 }); // farther off, so higher, to sit mid-window
+                self.visitor = Some(Visitor { kind, pos: V(-dir * (self.spread * z + VISITOR_LENGTH[kind]), self.rng.range(0.12, 0.28) * z, z), dir, age: 0.0, calf: self.rng.f() < 0.5 }); // farther off, so higher, to sit mid-window
             }
         }
         let mut gone = false;
@@ -198,6 +206,21 @@ impl World {
             gone = v.pos.0 * v.dir > self.spread * v.pos.2 + VISITOR_LENGTH[v.kind] + 1.0;
         }
         if gone { self.visitor = None; }
+        // food: flakes fall in at the top, drift down, and are gone when a fish reaches them or they touch the sand
+        if let Some((left, x)) = self.feeding {
+            if self.rng.f() < dt * 5.0 {
+                let z = self.rng.range(6.5, 9.5);
+                self.flakes.push(V(x + self.rng.range(-2.2, 2.2), 0.74 * z, z));
+            }
+            self.feeding = (left > dt).then_some((left - dt, x));
+        }
+        let t = self.t;
+        for (n, f) in self.flakes.iter_mut().enumerate() { f.1 -= 0.4 * dt; f.0 += (t * 1.7 + n as f32).sin() * 0.2 * dt; }
+        let before = self.flakes.len();
+        let fish = &self.fish;
+        self.flakes.retain(|&f| !fish.iter().any(|s| { let d = s.pos + s.pose().f * (0.6 * s.size) - f; dot(d, d).sqrt() < 0.3 + 0.3 * s.size }));
+        self.eaten += before - self.flakes.len();
+        self.flakes.retain(|f| f.1 > FLOOR);
         // an air stone beside the castle
         if let Some(c) = self.castle_at {
             if self.rng.f() < dt * 1.2 {
@@ -283,12 +306,26 @@ impl World {
         let upright = |pos: V, yaw: f32, size: f32| { let (sy, cy) = yaw.sin_cos(); Pose { pos, f: V(cy, 0.0, sy), u: V(0.0, 1.0, 0.0), r: V(-sy, 0.0, cy), size } };
         bodies.extend(self.crabs.iter().map(|c| Body::Crab(upright(V(c.x, FLOOR, c.z), 0.0, 0.6), CrabShape { step: c.step, wave: t * 2.0 + c.z })));
         if let Some(v) = &self.visitor {
-            let pose = Pose { pos: v.pos, f: V(v.dir, 0.0, 0.0), u: V(0.0, 1.0, 0.0), r: V(0.0, 0.0, v.dir), size: [1.4, 5.0, 1.6][v.kind] };
+            let pose = Pose { pos: v.pos, f: V(v.dir, 0.0, 0.0), u: V(0.0, 1.0, 0.0), r: V(0.0, 0.0, v.dir), size: [1.4, 5.0, 1.6, 0.6][v.kind] };
             bodies.push(match v.kind {
                 0 => Body::Sub(pose),
                 1 => Body::Fish(pose, FishShape::new(&SPECIES[WHALE], v.age * 1.3, 0.0, v.dir > 0.0, false)),
-                _ => Body::Serpent(pose, SerpentShape { t: v.age }),
+                2 => Body::Serpent(pose, SerpentShape { t: v.age }),
+                _ => Body::Jelly(pose, JellyShape { pulse: t * 2.2, t, seed: 0.0, col: [150.0, 230.0, 255.0] }),
             });
+            if v.kind == 1 && v.calf {
+                // a calf keeps close, a little behind and below
+                bodies.push(Body::Fish(Pose { pos: v.pos + V(-v.dir * 4.5, -1.8, -1.5), size: 2.3, ..pose }, FishShape::new(&SPECIES[WHALE], v.age * 2.0, 0.0, v.dir > 0.0, false)));
+            }
+            if v.kind == 3 {
+                // the rest of the drift, strung out behind the first, each bobbing in its own time
+                const TINT: [Rgb; 3] = [[255.0, 150.0, 210.0], [190.0, 160.0, 255.0], [150.0, 230.0, 255.0]];
+                for n in 1..9 {
+                    let s = n as f32 * 2.4;
+                    let at = v.pos + V(-v.dir * (0.9 * n as f32 + s.sin()), 1.6 * (s * 1.7).sin() + 0.25 * (t * 0.6 + s).sin(), 2.0 * (s * 2.3).sin());
+                    bodies.push(Body::Jelly(Pose { pos: at, size: 0.45 + 0.2 * (s * 3.1).sin().abs(), ..pose }, JellyShape { pulse: t * 2.2 + s, t, seed: s, col: TINT[n % 3] }));
+                }
+            }
         }
         bodies.extend(self.kelp.iter().map(|k| Body::Kelp(Pose { pos: k.at, f: V(1.0, 0.0, 0.0), u: V(0.0, 1.0, 0.0), r: V(0.0, 0.0, 1.0), size: 1.0 }, KelpShape { blades: &k.blades, t })));
         bodies.extend(self.jellies.iter().map(|j| Body::Jelly(
@@ -324,12 +361,14 @@ impl World {
         order.extend(blits.iter().enumerate().map(|(k, b)| (b.z, 0, k)));
         order.extend(self.cache.iter().enumerate().filter_map(|(k, b)| b.as_ref().map(|b| (b.z, 1, k))));
         order.extend(self.bubbles.iter().enumerate().map(|(k, b)| (b.pos.2, 3, k)));
+        order.extend(self.flakes.iter().enumerate().map(|(k, f)| (f.2, 4, k)));
         order.sort_by(|a, b| b.0.total_cmp(&a.0));
         for (z, kind, k) in order {
             let haze = fog(z) * if fr.paint { 1.0 } else { 0.7 }; // less haze when it has to stand out against a wallpaper
             match kind {
                 0 => fr.blit(&blits[k], haze),
                 1 => if let Some(b) = &self.cache[k] { fr.blit(b, haze) },
+                4 => if let Some((sx, sy, _)) = cam.project(self.flakes[k]) { fr.bubble(sx, sy, 0.0, [[240.0, 170.0, 70.0], [215.0, 120.0, 60.0], [250.0, 215.0, 120.0]][k % 3], haze) }, // a flake of food
                 _ => {
                     // a bubble is a small disc, a little bigger as it rises
                     let b = &self.bubbles[k];
@@ -359,6 +398,17 @@ mod tests {
             assert!(p.0.abs() < world.spread * p.2 + 10.0, "a fish is {} to the side at depth {}", p.0, p.2);
             assert!((FLOOR - 0.5..15.0).contains(&p.1), "a fish is at height {}", p.1);
         }
+    }
+
+    #[test]
+    fn the_fish_eat_what_is_dropped_in() {
+        let mut world = World::new(215, 59, 7);
+        (world.egg, world.next_event) = (Some(5), 0.0);
+        for _ in 0..24 * 5 { world.step(TICK); }
+        assert!(!world.flakes.is_empty(), "no food fell");
+        for _ in 0..24 * 60 { world.step(TICK); }
+        assert!(world.eaten > 5, "only {} flakes were eaten", world.eaten);
+        assert!(world.flakes.is_empty() && world.feeding.is_none(), "the food never ran out");
     }
 
     #[test]

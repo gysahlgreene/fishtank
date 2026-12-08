@@ -44,7 +44,7 @@ fn main() {
     if has("--help") || has("-h") { println!("{HELP}"); return; }
     if has("--version") || has("-V") { println!("fishtank {}", env!("CARGO_PKG_VERSION")); return; }
     let (paint, compat) = (has("--water"), has("--compat"));
-    let egg = value("--egg").map(|k| k as usize % 5); // 0 submarine, 1 whale, 2 serpent, 3 a curious fish, 4 open the chest
+    let egg = value("--egg").map(|k| k as usize % 7); // 0 submarine, 1 whale, 2 serpent, 3 a curious fish, 4 open the chest, 5 feeding time, 6 jellyfish drift
     if args.get(1).map(String::as_str) == Some("--html") {
         // Dev aid: one frame as an HTML page (--html seconds [cols rows]), to check the look outside a terminal.
         let num = |k: usize, d: f32| args.get(k).and_then(|s| s.parse().ok()).unwrap_or(d);
@@ -88,7 +88,7 @@ fn main() {
     let (mut fps, mut last, mut stats) = (30.0f32, Instant::now(), false);
     while !QUIT.load(Ordering::Relaxed) {
         let start = Instant::now();
-        let dt = (start - last).as_secs_f32().min(0.1);
+        let dt = (start - last).as_secs_f32().min(0.5); // a long gap (the machine slept) is not caught up on
         last = start;
         fps = mix(fps, 1.0 / dt.max(1e-3), 0.05);
         match KEY.swap(0, Ordering::Relaxed) {
@@ -104,7 +104,8 @@ fn main() {
             (world.egg, world.festive) = (egg, world.festive || has("--festive"));
             if egg.is_some() { world.next_event = 0.0; }
         }
-        world.step(dt);
+        // in steps of a tenth of a second at most, so a slow frame rate keeps everything at its real speed
+        for k in 0..(dt / 0.1).ceil() as usize { world.step((dt - 0.1 * k as f32).min(0.1)); }
         world.render(&mut frame);
         if stats { frame.label(&format!(" {w}x{h}  {} swimmers  {fps:.0} fps ", world.fish.len() + world.jellies.len())); }
         frame.ansi(&mut out);

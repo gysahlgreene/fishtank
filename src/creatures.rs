@@ -45,6 +45,14 @@ pub const SPECIES: &[Species] = &[
     Species { size: (0.5, 0.65), ry: 0.36, rz: 0.16, dorsal: (-0.25, 0.5, 0.5), anal: 0.55, tail: 0.95, fork: 0.0, tail_len: 1.3, top: [190.0, 35.0, 75.0], belly: [110.0, 45.0, 160.0], fin: [225.0, 55.0, 120.0], tailc: [95.0, 70.0, 225.0], ..PLAIN },
     // discus: a disc with fine upright bars
     Species { size: (0.6, 0.8), ry: 0.85, rz: 0.12, dorsal: (0.0, 0.7, 0.12), anal: 0.12, tail: 0.4, fork: 0.1, top: [50.0, 185.0, 200.0], belly: [120.0, 215.0, 210.0], fin: [60.0, 160.0, 190.0], tailc: [60.0, 160.0, 190.0], band: [235.0, 115.0, 55.0], bands: &[(0.45, 0.04), (0.2, 0.04), (-0.05, 0.04), (-0.3, 0.04), (-0.55, 0.04)], ..PLAIN },
+    // koi: plump and white with orange patches and a long tail
+    Species { size: (0.65, 0.9), rz: 0.28, dorsal: (0.0, 0.45, 0.2), anal: 0.15, tail: 0.7, fork: 0.7, tail_len: 1.0, top: [250.0, 248.0, 240.0], belly: [255.0, 255.0, 250.0], fin: [250.0, 240.0, 225.0], tailc: [255.0, 150.0, 60.0], band: [250.0, 105.0, 30.0], bands: &[(0.42, 0.13), (-0.25, 0.2)], ..PLAIN },
+    // parrotfish: chunky, teal over pink, yellow fins
+    Species { size: (0.65, 0.85), ry: 0.52, rz: 0.26, dorsal: (-0.05, 0.6, 0.14), anal: 0.12, tail: 0.5, fork: 0.35, tail_len: 0.6, top: [40.0, 200.0, 190.0], belly: [255.0, 140.0, 170.0], fin: [250.0, 220.0, 90.0], tailc: [60.0, 190.0, 220.0], ..PLAIN },
+    // sergeant major: silver and yellow with thin dark bars
+    Species { size: (0.45, 0.6), ry: 0.6, rz: 0.16, dorsal: (0.0, 0.5, 0.2), anal: 0.2, tail: 0.55, fork: 0.7, top: [240.0, 225.0, 90.0], belly: [225.0, 235.0, 245.0], fin: [215.0, 225.0, 235.0], tailc: [215.0, 225.0, 235.0], band: [35.0, 40.0, 60.0], bands: &[(0.4, 0.035), (0.15, 0.035), (-0.1, 0.035), (-0.35, 0.035), (-0.6, 0.035)], ..PLAIN },
+    // gourami: lavender, with long orange fins underneath
+    Species { size: (0.5, 0.7), ry: 0.55, rz: 0.15, dorsal: (-0.2, 0.3, 0.22), anal: 0.42, tail: 0.5, fork: 0.15, top: [165.0, 150.0, 235.0], belly: [215.0, 205.0, 250.0], fin: [255.0, 150.0, 70.0], tailc: [255.0, 170.0, 90.0], ..PLAIN },
     // ---- the shark ----
     Species { size: (1.4, 1.7), ry: 0.32, rz: 0.27, dorsal: (0.0, 0.25, 0.45), anal: 0.1, tail: 0.75, fork: 0.25, top: [120.0, 140.0, 165.0], belly: [222.0, 230.0, 238.0], fin: [105.0, 125.0, 150.0], tailc: [105.0, 125.0, 150.0], ..PLAIN },
     // ---- small fish that school ----
@@ -54,13 +62,17 @@ pub const SPECIES: &[Species] = &[
     Species { size: (0.24, 0.3), ry: 0.42, rz: 0.18, dorsal: (0.0, 0.3, 0.15), anal: 0.1, top: [255.0, 110.0, 190.0], belly: [255.0, 200.0, 230.0], fin: [255.0, 150.0, 210.0], tailc: [255.0, 150.0, 210.0], ..PLAIN },
     // silver, with one dark bar
     Species { size: (0.24, 0.3), ry: 0.5, rz: 0.15, dorsal: (0.0, 0.3, 0.15), anal: 0.2, top: [195.0, 210.0, 228.0], belly: [240.0, 245.0, 250.0], fin: [215.0, 228.0, 240.0], tailc: [215.0, 228.0, 240.0], band: [40.0, 40.0, 55.0], bands: &[(0.05, 0.06)], ..PLAIN },
+    // rummy-nose: silver with a red head
+    Species { size: (0.24, 0.3), ry: 0.36, rz: 0.16, dorsal: (0.0, 0.3, 0.15), anal: 0.1, fork: 0.7, top: [205.0, 215.0, 225.0], belly: [240.0, 244.0, 248.0], fin: [220.0, 228.0, 236.0], tailc: [235.0, 240.0, 245.0], band: [240.0, 60.0, 50.0], bands: &[(0.72, 0.2)], ..PLAIN },
+    // chromis: bright sea-green, forked tail
+    Species { size: (0.26, 0.32), ry: 0.48, rz: 0.17, dorsal: (0.0, 0.4, 0.16), anal: 0.12, fork: 0.9, top: [60.0, 215.0, 200.0], belly: [170.0, 245.0, 225.0], fin: [110.0, 230.0, 215.0], tailc: [110.0, 230.0, 215.0], ..PLAIN },
     // ---- the whale, which only ever passes far off ----
     Species { size: (5.0, 5.0), ry: 0.42, rz: 0.36, dorsal: (-0.5, 0.12, 0.1), anal: 0.05, tail: 0.7, fork: 0.4, tail_len: 0.7, top: [50.0, 70.0, 105.0], belly: [150.0, 170.0, 190.0], fin: [45.0, 62.0, 95.0], tailc: [45.0, 62.0, 95.0], ..PLAIN },
 ];
-pub const SOLITARY: usize = 10; // species 0..10 swim alone
-pub const SHARK: usize = 10;
-pub const SCHOOLS: usize = 4; // the next four school
-pub const WHALE: usize = 15;
+pub const SOLITARY: usize = 14; // species 0..14 swim alone
+pub const SHARK: usize = 14;
+pub const SCHOOLS: usize = 6; // the next six school
+pub const WHALE: usize = 21;
 pub const TURTLE: usize = 100; // not fish species: these move like one but have their own shapes
 pub const RAY: usize = 101;
 pub const HAT: u8 = 5;
@@ -304,10 +316,10 @@ impl Shape for SerpentShape {
     fn marks(&self) -> &[(V, u8, Rgb)] { SERPENT_MARKS }
 }
 
-pub struct Visitor { pub kind: usize, pub pos: V, pub dir: f32, pub age: f32 } // kind: 0 submarine, 1 whale, 2 serpent
-pub const VISITOR_DEPTH: [f32; 3] = [11.0, 20.0, 16.0];
-pub const VISITOR_SPEED: [f32; 3] = [0.9, 1.5, 1.3];
-pub const VISITOR_LENGTH: [f32; 3] = [4.0, 10.0, 7.0];
+pub struct Visitor { pub kind: usize, pub pos: V, pub dir: f32, pub age: f32, pub calf: bool } // kind: 0 submarine, 1 whale (sometimes with a calf), 2 serpent, 3 a drift of jellyfish
+pub const VISITOR_DEPTH: [f32; 4] = [11.0, 20.0, 16.0, 10.0];
+pub const VISITOR_SPEED: [f32; 4] = [0.9, 1.5, 1.3, 0.55];
+pub const VISITOR_LENGTH: [f32; 4] = [4.0, 10.0, 7.0, 5.0];
 
 // The month, 1 to 12, from the clock (UTC). Some things only happen at certain times of year.
 pub fn month() -> u32 {
