@@ -19,7 +19,6 @@ pub struct World {
     pub visitor: Option<Visitor>, pub next_event: f32, pub egg: Option<usize>, // egg: which surprise comes next, if chosen
     pub decor: Vec<Decor>, pub cache: Vec<Option<Blit>>, pub frame: usize, // cache: the last drawing of each thing in decor
     pub crabs: Vec<Crab>,
-    pub busy: f32, // seconds the last frame's bodies took to draw, as if on one thread
     pub solo: usize, pub festive: bool, // solo: how many of the first fish swim alone. festive: it is December
 }
 
@@ -93,7 +92,7 @@ impl World {
             Crab { x, z, to: x, pause: rng.range(0.0, 3.0), step: 0.0 }
         }).collect();
         World { w, h, t: 0.0, spread, fish, jellies, kelp, bubbles: vec![], pebbles, castle_at,
-            chest_at, chest_open: 0.0, chest_timer: rng.range(12.0, 30.0), cache: decor.iter().map(|_| None).collect(), decor, frame: 0, crabs, busy: 0.0,
+            chest_at, chest_open: 0.0, chest_timer: rng.range(12.0, 30.0), cache: decor.iter().map(|_| None).collect(), decor, frame: 0, crabs,
             visitor: None, next_event: rng.range(45.0, 120.0), egg: None, solo, festive: month() == 12, rng }
     }
 
@@ -313,18 +312,8 @@ impl World {
                     Body::Kelp(p, sh) => draw(&cam, p, sh), Body::Castle(p) => draw(&cam, p, &CastleShape { t }), Body::Chest(p, sh) => draw(&cam, p, sh), Body::Decor(p, sh) => draw(&cam, p, sh),
                     Body::Crab(p, sh) => draw(&cam, p, sh), Body::Sub(p) => draw(&cam, p, &SubShape), Body::Serpent(p, sh) => draw(&cam, p, sh),
                 });
-        // Drawing the bodies is the slow part. One thread is cheapest, so more are used only when one could
-        // not keep up: `busy` is how long the last frame's bodies would have taken on a single thread.
-        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
-        let threads = ((self.busy / 0.012).ceil() as usize).clamp(1, cores);
-        let started = std::time::Instant::now();
-        let drawn: Vec<(Option<usize>, Option<Blit>)> = if threads == 1 { work.iter().map(one).collect() } else {
-            std::thread::scope(|s| {
-                let jobs: Vec<_> = work.chunks(work.len().div_ceil(threads)).map(|part| s.spawn(move || part.iter().map(one).collect::<Vec<_>>())).collect();
-                jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
-            })
-        };
-        self.busy = started.elapsed().as_secs_f32() * threads as f32;
+        // One thread: it is the cheapest way to draw, and a slow machine gets fewer frames instead (see main).
+        let drawn: Vec<(Option<usize>, Option<Blit>)> = work.iter().map(one).collect();
         let mut blits: Vec<Blit> = Vec::new();
         for (slot, blit) in drawn {
             match slot { Some(i) => self.cache[i] = blit, None => blits.extend(blit) }

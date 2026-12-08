@@ -111,6 +111,9 @@ fn main() {
         let mut so = std::io::stdout().lock();
         if so.write_all(&out).and_then(|_| so.flush()).is_err() { break; }
         drop(so);
-        std::thread::sleep(pace.saturating_sub(start.elapsed()));
+        // Rest at least twice as long as the frame took, so a slow machine or a huge window lowers the
+        // frame rate instead of using more than a third of one core.
+        let took = start.elapsed();
+        std::thread::sleep(pace.saturating_sub(took).max(took * 2));
     }
 }
