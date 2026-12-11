@@ -68,11 +68,14 @@ pub const SPECIES: &[Species] = &[
     Species { size: (0.26, 0.32), ry: 0.48, rz: 0.17, dorsal: (0.0, 0.4, 0.16), anal: 0.12, fork: 0.9, top: [60.0, 215.0, 200.0], belly: [170.0, 245.0, 225.0], fin: [110.0, 230.0, 215.0], tailc: [110.0, 230.0, 215.0], ..PLAIN },
     // ---- the whale, which only ever passes far off ----
     Species { size: (5.0, 5.0), ry: 0.42, rz: 0.36, dorsal: (-0.5, 0.12, 0.1), anal: 0.05, tail: 0.7, fork: 0.4, tail_len: 0.7, top: [50.0, 70.0, 105.0], belly: [150.0, 170.0, 190.0], fin: [45.0, 62.0, 95.0], tailc: [45.0, 62.0, 95.0], ..PLAIN },
+    // ---- the anglerfish: dark and round, all mouth; the light it carries is drawn separately ----
+    Species { size: (1.5, 1.5), ry: 0.62, rz: 0.45, dorsal: (-0.2, 0.25, 0.2), anal: 0.12, tail: 0.4, fork: 0.1, tail_len: 0.5, top: [70.0, 55.0, 85.0], belly: [120.0, 85.0, 110.0], fin: [95.0, 70.0, 110.0], tailc: [95.0, 70.0, 110.0], ..PLAIN },
 ];
 pub const SOLITARY: usize = 14; // species 0..14 swim alone
 pub const SHARK: usize = 14;
 pub const SCHOOLS: usize = 6; // the next six school
 pub const WHALE: usize = 21;
+pub const ANGLER: usize = 22; // only ever a visitor, and only at night
 pub const TURTLE: usize = 100; // not fish species: these move like one but have their own shapes
 pub const RAY: usize = 101;
 pub const HAT: u8 = 5;
@@ -316,10 +319,118 @@ impl Shape for SerpentShape {
     fn marks(&self) -> &[(V, u8, Rgb)] { SERPENT_MARKS }
 }
 
-pub struct Visitor { pub kind: usize, pub pos: V, pub dir: f32, pub age: f32, pub calf: bool } // kind: 0 submarine, 1 whale (sometimes with a calf), 2 serpent, 3 a drift of jellyfish
-pub const VISITOR_DEPTH: [f32; 4] = [11.0, 20.0, 16.0, 10.0];
-pub const VISITOR_SPEED: [f32; 4] = [0.9, 1.5, 1.3, 0.55];
-pub const VISITOR_LENGTH: [f32; 4] = [4.0, 10.0, 7.0, 5.0];
+// Two that only turn up in a tank that has been left running a long while.
+
+pub struct DuckShape; // a rubber duck, bobbing along near the top
+pub const DUCK_MARKS: &[(V, u8, Rgb)] = &[(V(0.52, 0.62, 0.24), b'o', [30.0, 30.0, 40.0]), (V(0.52, 0.62, -0.24), b'o', [30.0, 30.0, 40.0])];
+
+impl Shape for DuckShape {
+    fn sdf(&self, p: V) -> (f32, u8) {
+        let body = ell(p.0, p.1, p.2, 0.62, 0.38, 0.45).min(ell(p.0 + 0.5, p.1 - 0.22, p.2, 0.26, 0.2, 0.22)); // with its tail turned up
+        let head = (p.0 - 0.4).hypot(p.1 - 0.55).hypot(p.2) - 0.3;
+        let beak = ell(p.0 - 0.72, p.1 - 0.5, p.2, 0.17, 0.07, 0.15);
+        if beak < body.min(head) { (beak, 1) } else { (body.min(head), 0) }
+    }
+    fn bounds(&self) -> (V, V) { (V(-0.8, -0.42, -0.5), V(0.92, 0.9, 0.5)) }
+    fn paint(&self, part: u8, _p: V) -> Rgb { if part == 0 { [255.0, 215.0, 50.0] } else { [255.0, 130.0, 40.0] } }
+    fn marks(&self) -> &[(V, u8, Rgb)] { DUCK_MARKS }
+}
+
+pub struct SaucerShape { pub t: f32 }
+
+impl Shape for SaucerShape {
+    fn sdf(&self, p: V) -> (f32, u8) {
+        let (disc, dome) = (ell(p.0, p.1, p.2, 1.0, 0.26, 1.0), ell(p.0, p.1 - 0.16, p.2, 0.42, 0.36, 0.42));
+        if dome < disc { (dome, 1) } else { (disc * 0.8, 0) } // the disc is very flat, so step short
+    }
+    fn bounds(&self) -> (V, V) { (V(-1.05, -0.3, -1.05), V(1.05, 0.56, 1.05)) }
+    fn paint(&self, part: u8, p: V) -> Rgb {
+        if part == 1 { return [150.0, 255.0, 190.0]; } // the glass on top
+        if p.0.hypot(p.2) < 0.72 { return [205.0, 212.0, 228.0]; }
+        // lamps chase each other round the rim
+        let n = (p.2.atan2(p.0) * 6.0 / std::f32::consts::PI + self.t * 3.0).floor() as i32;
+        if n.rem_euclid(2) == 1 { [130.0, 138.0, 158.0] } else { [[255.0, 90.0, 90.0], [255.0, 230.0, 90.0], [110.0, 230.0, 255.0]][n.rem_euclid(6) as usize / 2] }
+    }
+}
+
+pub struct GhostShape(pub JellyShape); // what comes out of the chest: pale, trailing, with two dark eyes
+pub const GHOST_MARKS: &[(V, u8, Rgb)] = &[(V(0.2, 0.12, -0.48), b'o', [30.0, 30.0, 55.0]), (V(-0.2, 0.12, -0.48), b'o', [30.0, 30.0, 55.0])];
+
+impl Shape for GhostShape {
+    fn sdf(&self, p: V) -> (f32, u8) { self.0.sdf(p) }
+    fn bounds(&self) -> (V, V) { self.0.bounds() }
+    fn paint(&self, part: u8, p: V) -> Rgb { self.0.paint(part, p) }
+    fn marks(&self) -> &[(V, u8, Rgb)] { GHOST_MARKS }
+}
+
+pub struct DiverShape { pub t: f32 } // in an old brass helmet, kicking along
+pub const DIVER_MARKS: &[(V, u8, Rgb)] = &[(V(0.97, 0.05, 0.0), b'o', PORTHOLE), (V(0.75, 0.05, 0.27), b'o', PORTHOLE), (V(0.75, 0.05, -0.27), b'o', PORTHOLE)];
+
+impl Shape for DiverShape {
+    fn sdf(&self, p: V) -> (f32, u8) {
+        let mut best = (capsule(p, V(-0.3, 0.0, 0.0), V(0.4, 0.0, 0.0), 0.22), 0u8); // the suit
+        let mut part = |d: f32, k: u8| if d < best.0 { best = (d, k); };
+        part((p.0 - 0.72).hypot(p.1 - 0.05).hypot(p.2) - 0.27, 1); // the helmet
+        part(capsule(p, V(-0.2, 0.27, 0.0), V(0.3, 0.27, 0.0), 0.11), 2); // air on its back
+        for side in [-1.0f32, 1.0] {
+            let kick = 0.3 * (self.t * 4.0).sin() * side;
+            part(capsule(p, V(0.3, -0.05, 0.26 * side), V(-0.15, -0.2, 0.32 * side), 0.08), 0); // arms held back
+            part(capsule(p, V(-0.3, 0.0, 0.12 * side), V(-1.0, kick, 0.12 * side), 0.1), 0);
+            part(ell(p.0 + 1.25, p.1 - kick * 1.3, p.2 - 0.12 * side, 0.3, 0.04, 0.14), 2); // flippers
+        }
+        best
+    }
+    fn bounds(&self) -> (V, V) { (V(-1.6, -0.5, -0.45), V(1.05, 0.5, 0.45)) }
+    fn paint(&self, part: u8, _p: V) -> Rgb { [[225.0, 215.0, 190.0], [225.0, 165.0, 60.0], [90.0, 100.0, 120.0]][part as usize % 3] }
+    fn marks(&self) -> &[(V, u8, Rgb)] { DIVER_MARKS }
+}
+
+pub struct BottleShape; // with a note rolled up inside
+
+impl Shape for BottleShape {
+    fn sdf(&self, p: V) -> (f32, u8) {
+        let glass = capsule(p, V(-0.35, 0.0, 0.0), V(0.2, 0.0, 0.0), 0.2).min(capsule(p, V(0.2, 0.0, 0.0), V(0.6, 0.0, 0.0), 0.08));
+        let cork = capsule(p, V(0.62, 0.0, 0.0), V(0.72, 0.0, 0.0), 0.075);
+        if cork < glass { (cork, 1) } else { (glass, 0) }
+    }
+    fn bounds(&self) -> (V, V) { (V(-0.6, -0.25, -0.25), V(0.85, 0.25, 0.25)) }
+    fn paint(&self, part: u8, p: V) -> Rgb {
+        if part == 1 { [170.0, 120.0, 70.0] } else if (p.0 + 0.08).abs() < 0.2 { [245.0, 235.0, 200.0] } else { [120.0, 215.0, 170.0] } // the note shows through the middle
+    }
+}
+
+pub struct SnailShape;
+pub const SNAIL_MARKS: &[(V, u8, Rgb)] = &[(V(0.0, 0.32, 0.31), b'@', [120.0, 70.0, 40.0])]; // the whorl of its shell
+
+impl Shape for SnailShape {
+    fn sdf(&self, p: V) -> (f32, u8) {
+        let foot = capsule(p, V(-0.4, 0.08, 0.0), V(0.5, 0.08, 0.0), 0.1)
+            .min(capsule(p, V(0.48, 0.12, 0.07), V(0.6, 0.36, 0.1), 0.03)).min(capsule(p, V(0.48, 0.12, -0.07), V(0.6, 0.36, -0.1), 0.03)); // and two eye stalks
+        let shell = (p.0 + 0.02).hypot(p.1 - 0.34).hypot(p.2) - 0.3;
+        if shell < foot { (shell, 1) } else { (foot, 0) }
+    }
+    fn bounds(&self) -> (V, V) { (V(-0.55, 0.0, -0.35), V(0.68, 0.68, 0.35)) }
+    fn paint(&self, part: u8, _p: V) -> Rgb { if part == 1 { [215.0, 150.0, 90.0] } else { [230.0, 215.0, 170.0] } }
+    fn marks(&self) -> &[(V, u8, Rgb)] { SNAIL_MARKS }
+}
+
+pub struct Visitor { pub kind: usize, pub pos: V, pub dir: f32, pub age: f32, pub calf: bool } // kind: 0 submarine, 1 whale, 2 serpent, 3 a drift of jellyfish, 4 rubber duck, 5 flying saucer, 6 diver, 7 message in a bottle, 8 anglerfish. calf: the whale or the saucer has company
+pub const VISITOR_DEPTH: [f32; 9] = [11.0, 20.0, 16.0, 10.0, 8.0, 9.0, 9.0, 7.5, 9.0];
+pub const VISITOR_SPEED: [f32; 9] = [0.9, 1.5, 1.3, 0.55, 0.45, 1.1, 0.6, 0.3, 0.5];
+pub const VISITOR_LENGTH: [f32; 9] = [4.0, 10.0, 7.0, 5.0, 2.0, 6.0, 2.5, 1.5, 3.0];
+
+// How much of night it is, 0 to 1, by the clock on the wall: dark from ten at night, light again by seven.
+// The local hour comes from the C library that std already links, so this is still no dependency.
+#[repr(C)]
+struct Tm { sec: i32, min: i32, hour: i32, mday: i32, mon: i32, year: i32, wday: i32, yday: i32, isdst: i32, gmtoff: i64, zone: *const u8 }
+unsafe extern "C" { fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm; }
+pub fn night() -> f32 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let mut tm = Tm { sec: 0, min: 0, hour: 12, mday: 0, mon: 0, year: 0, wday: 0, yday: 0, isdst: 0, gmtoff: 0, zone: std::ptr::null() };
+    unsafe { localtime_r(&now, &mut tm); }
+    let h = tm.hour as f32 + tm.min as f32 / 60.0;
+    if h < 12.0 { 1.0 - smooth(5.0, 7.0, h) } else { smooth(20.0, 22.0, h) }
+}
 
 // The month, 1 to 12, from the clock (UTC). Some things only happen at certain times of year.
 pub fn month() -> u32 {
@@ -332,6 +443,11 @@ pub fn month() -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn night_is_a_share() {
+        assert!((0.0..=1.0).contains(&super::night()));
+    }
+
     #[test]
     fn month_is_a_month() {
         assert!((1..=12).contains(&super::month()));

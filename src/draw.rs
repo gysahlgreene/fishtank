@@ -43,7 +43,7 @@ pub struct Pose { pub pos: V, pub f: V, pub u: V, pub r: V, pub size: f32 }
 
 #[derive(Clone, Copy)]
 pub struct BCell { pub ch: u8, pub mask: u8, pub fg: Rgb, pub fill: Option<Rgb> } // mask: which sixths of the cell are covered, for edge cells
-pub struct Blit { pub x0: i32, pub y0: i32, pub w: i32, pub z: f32, pub cells: Vec<BCell> }
+pub struct Blit { pub x0: i32, pub y0: i32, pub w: i32, pub z: f32, pub cells: Vec<BCell>, pub glow: bool } // glow: it gives off its own light, so night does not dim it
 
 pub fn ell(x: f32, y: f32, z: f32, rx: f32, ry: f32, rz: f32) -> f32 {
     let k0 = ((x / rx).powi(2) + (y / ry).powi(2) + (z / rz).powi(2)).sqrt();
@@ -187,7 +187,7 @@ pub fn draw<S: Shape>(cam: &Cam, pose: &Pose, shape: &S) -> Option<Blit> {
             }
         }
     }
-    Some(Blit { x0, y0, w, z, cells })
+    Some(Blit { x0, y0, w, z, cells, glow: false })
 }
 
 #[cfg(test)]

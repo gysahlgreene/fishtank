@@ -44,12 +44,15 @@ fn main() {
     if has("--help") || has("-h") { println!("{HELP}"); return; }
     if has("--version") || has("-V") { println!("fishtank {}", env!("CARGO_PKG_VERSION")); return; }
     let (paint, compat) = (has("--water"), has("--compat"));
-    let egg = value("--egg").map(|k| k as usize % 7); // 0 submarine, 1 whale, 2 serpent, 3 a curious fish, 4 open the chest, 5 feeding time, 6 jellyfish drift
+    let egg = value("--egg").map(|k| k as usize % 14); // 0 submarine, 1 whale, 2 serpent, 3 a curious fish, 4 open the chest, 5 feeding time, 6 jellyfish drift, 7 rubber duck, 8 flying saucer, 9 three saucers, 10 diver, 11 message in a bottle, 12 a ghost from the chest, 13 anglerfish
+    let age = value("--age").unwrap_or(0.0) * 60.0; // pretend it has been running this many minutes already, to see what a long run brings
     if args.get(1).map(String::as_str) == Some("--html") {
         // Dev aid: one frame as an HTML page (--html seconds [cols rows]), to check the look outside a terminal.
         let num = |k: usize, d: f32| args.get(k).and_then(|s| s.parse().ok()).unwrap_or(d);
         let (secs, w, h) = (num(2, 0.0), num(3, 190.0) as usize, num(4, 62.0) as usize);
         let mut world = World::new(w, h, 7);
+        world.t = age;
+        world.night = if has("--night") { 1.0 } else { 0.0 };
         (world.egg, world.festive) = (egg, world.festive || has("--festive"));
         if egg.is_some() { world.next_event = 0.0; }
         for _ in 0..(secs * 30.0) as usize { world.step(1.0 / 30.0); }
@@ -83,6 +86,7 @@ fn main() {
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(7);
     let pace = Duration::from_secs_f32(1.0 / value("--fps").unwrap_or(24.0).clamp(5.0, 120.0));
     let mut world = World::new(1, 1, seed);
+    world.t = age;
     let mut frame = Frame::new(1, 1, paint, compat);
     let mut out = Vec::new();
     let (mut fps, mut last, mut stats) = (30.0f32, Instant::now(), false);
@@ -100,14 +104,21 @@ fn main() {
         if (w, h) != (frame.w, frame.h) {
             // a resize starts a fresh tank laid out for the new size
             frame = Frame::new(w, h, frame.paint, compat);
+            let t = world.t; // the tank is new but it has been running just as long, which is what the rare visitors go by
             world = World::new(w, h, seed);
+            world.t = t;
             (world.egg, world.festive) = (egg, world.festive || has("--festive"));
             if egg.is_some() { world.next_event = 0.0; }
         }
         // in steps of a tenth of a second at most, so a slow frame rate keeps everything at its real speed
         for k in 0..(dt / 0.1).ceil() as usize { world.step((dt - 0.1 * k as f32).min(0.1)); }
+        world.night = if has("--night") { 1.0 } else if has("--day") { 0.0 } else { creatures::night() }; // by the clock, unless told
         world.render(&mut frame);
-        if stats { frame.label(&format!(" {w}x{h}  {} swimmers  {fps:.0} fps ", world.fish.len() + world.jellies.len())); }
+        if stats {
+            // also what is passing through, and how long until the next thing, to check the surprises without guessing
+            let passing = world.visitor.as_ref().map_or("nothing", |v| ["submarine", "whale", "serpent", "jellyfish", "duck", "saucer", "diver", "bottle", "anglerfish"][v.kind]);
+            frame.label(&format!(" {w}x{h}  {} swimmers  {fps:.0} fps  running {:.0} min  passing: {passing}{}  next in {:.0}s ", world.fish.len() + world.jellies.len(), world.t / 60.0, if world.ghost.is_some() { " + ghost" } else { "" }, world.next_event.max(0.0)));
+        }
         frame.ansi(&mut out);
         let mut so = std::io::stdout().lock();
         if so.write_all(&out).and_then(|_| so.flush()).is_err() { break; }

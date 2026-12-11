@@ -12,13 +12,14 @@ pub struct Cell { pub ch: u8, pub mask: u8, pub fg: Rgb, pub bg: Rgb, pub fill: 
 // above the sand: then only the sand and the bodies are filled in, which is what makes them easy to see.
 // compat: draw edges with the older quarter-cell blocks, for terminals that lack the finer ones.
 // shown: what the terminal is already displaying, so only cells that changed are sent.
-pub struct Frame { pub w: usize, pub h: usize, pub paint: bool, pub compat: bool, pub cells: Vec<Cell>, pub shown: Vec<Shown> }
+// tint: what the light does to colours; at night it dims them and leaves them bluer.
+pub struct Frame { pub w: usize, pub h: usize, pub paint: bool, pub compat: bool, pub cells: Vec<Cell>, pub shown: Vec<Shown>, pub tint: Rgb }
 pub type Shown = (u8, u8, [u8; 3], Option<[u8; 3]>); // character, mosaic mask, colour, background
 
 pub fn rgb8(c: Rgb) -> [u8; 3] { [c[0].clamp(0.0, 255.0) as u8, c[1].clamp(0.0, 255.0) as u8, c[2].clamp(0.0, 255.0) as u8] }
 
 impl Frame {
-    pub fn new(w: usize, h: usize, paint: bool, compat: bool) -> Frame { Frame { w, h, paint, compat, cells: vec![Cell { ch: b' ', mask: 0, fg: [0.0; 3], bg: [0.0; 3], fill: false }; w * h], shown: vec![] } }
+    pub fn new(w: usize, h: usize, paint: bool, compat: bool) -> Frame { Frame { w, h, paint, compat, cells: vec![Cell { ch: b' ', mask: 0, fg: [0.0; 3], bg: [0.0; 3], fill: false }; w * h], shown: vec![], tint: [1.0; 3] } }
 
     pub fn cell(&mut self, x: i32, y: i32) -> Option<&mut Cell> {
         if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 { return None; }
@@ -32,12 +33,15 @@ impl Frame {
     // A rendered 3D body. Filled cells hide what is behind them. Edge cells are mosaic characters in the
     // body's colour, drawn over whatever is behind, so the water around a body stays see-through.
     pub fn blit(&mut self, b: &Blit, fog: f32) {
+        let tint = if b.glow { [1.0; 3] } else { self.tint };
         for (k, c) in b.cells.iter().enumerate() {
             let (x, y) = (b.x0 + k as i32 % b.w, b.y0 + k as i32 / b.w);
             if c.mask == 0 && c.fill.is_none() { continue; }
             let Some(cell) = self.cell(x, y) else { continue };
-            if let Some(fill) = c.fill { cell.bg = mix3(fill, HAZE, fog); cell.fill = true; }
-            (cell.ch, cell.mask, cell.fg) = (c.ch, c.mask, mix3(c.fg, HAZE, fog));
+            let lit = |col: Rgb, t: Rgb| { let c = mix3(col, HAZE, fog); [c[0] * t[0], c[1] * t[1], c[2] * t[2]] };
+            if let Some(fill) = c.fill { cell.bg = lit(fill, tint); cell.fill = true; }
+            // marks (eyes, portholes, the castle's windows) keep their brightness, so they glint in the dark
+            (cell.ch, cell.mask, cell.fg) = (c.ch, c.mask, lit(c.fg, if c.ch != b' ' { [1.0; 3] } else { tint }));
         }
     }
     // A bubble: a small disc of mosaic pieces, or a ring once it is big enough to have a middle.
