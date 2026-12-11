@@ -28,10 +28,11 @@ extern "C" fn on_signal(_: i32) { QUIT.store(true, Ordering::Relaxed); }
 
 const HELP: &str = "Fishtank in your terminal
 
-  fishtank [--water] [--compat] [--fps N]
+  fishtank [--water] [--compat] [--day] [--fps N]
 
   --water    also paint the water and sand (the default leaves the window see-through)
   --compat   draw edges with quarter-cell blocks, for terminals that show boxes instead of fish
+  --day      keep the lights on (after dark the tank dims, by your clock)
   --fps N    frames a second, 5 to 120 (default 24)
   --version  print the version
 
@@ -51,7 +52,7 @@ fn main() {
         let num = |k: usize, d: f32| args.get(k).and_then(|s| s.parse().ok()).unwrap_or(d);
         let (secs, w, h) = (num(2, 0.0), num(3, 190.0) as usize, num(4, 62.0) as usize);
         let mut world = World::new(w, h, 7);
-        world.t = age;
+        world.up = age as f64;
         world.night = if has("--night") { 1.0 } else { 0.0 };
         (world.egg, world.festive) = (egg, world.festive || has("--festive"));
         if egg.is_some() { world.next_event = 0.0; }
@@ -86,7 +87,7 @@ fn main() {
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(7);
     let pace = Duration::from_secs_f32(1.0 / value("--fps").unwrap_or(24.0).clamp(5.0, 120.0));
     let mut world = World::new(1, 1, seed);
-    world.t = age;
+    world.up = age as f64;
     let mut frame = Frame::new(1, 1, paint, compat);
     let mut out = Vec::new();
     let (mut fps, mut last, mut stats) = (30.0f32, Instant::now(), false);
@@ -104,9 +105,9 @@ fn main() {
         if (w, h) != (frame.w, frame.h) {
             // a resize starts a fresh tank laid out for the new size
             frame = Frame::new(w, h, frame.paint, compat);
-            let t = world.t; // the tank is new but it has been running just as long, which is what the rare visitors go by
+            let up = world.up; // the tank is new but it has been running just as long, which is what the rare visitors go by
             world = World::new(w, h, seed);
-            world.t = t;
+            world.up = up;
             (world.egg, world.festive) = (egg, world.festive || has("--festive"));
             if egg.is_some() { world.next_event = 0.0; }
         }
@@ -117,7 +118,7 @@ fn main() {
         if stats {
             // also what is passing through, and how long until the next thing, to check the surprises without guessing
             let passing = world.visitor.as_ref().map_or("nothing", |v| ["submarine", "whale", "serpent", "jellyfish", "duck", "saucer", "diver", "bottle", "anglerfish"][v.kind]);
-            frame.label(&format!(" {w}x{h}  {} swimmers  {fps:.0} fps  running {:.0} min  passing: {passing}{}  next in {:.0}s ", world.fish.len() + world.jellies.len(), world.t / 60.0, if world.ghost.is_some() { " + ghost" } else { "" }, world.next_event.max(0.0)));
+            frame.label(&format!(" {w}x{h}  {} swimmers  {fps:.0} fps  running {:.0} min  passing: {passing}{}  next in {:.0}s ", world.fish.len() + world.jellies.len(), world.up / 60.0, if world.ghost.is_some() { " + ghost" } else { "" }, world.next_event.max(0.0)));
         }
         frame.ansi(&mut out);
         let mut so = std::io::stdout().lock();

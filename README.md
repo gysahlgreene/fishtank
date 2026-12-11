@@ -37,6 +37,7 @@ fishtank
 | --- | --- |
 | `--water` | Also paint the water. By default only the sand and the creatures are painted, so a see-through terminal window stays see-through. |
 | `--compat` | Draw edges with quarter-cell blocks, for terminals that show boxes instead of fish. |
+| `--day` | Keep the lights on. After dark the tank dims, by your clock. |
 | `--fps N` | Frames a second, 5 to 120. The default is 24. |
 
 ## What it needs

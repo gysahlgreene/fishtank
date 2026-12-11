@@ -11,8 +11,10 @@ pub struct Bubble { pub pos: V, pub age: f32, pub seed: f32 }
 pub struct Decor { pub kind: u8, pub at: V, pub yaw: f32, pub size: f32, pub col: Rgb, pub seed: f32 } // something standing on the sand
 pub struct Crab { pub x: f32, pub z: f32, pub to: f32, pub pause: f32, pub step: f32 } // to: where along the sand it is heading
 
+// up is how long the tank has been running, in seconds. t is the same clock for animation, wrapped (see step)
+// so that it stays small enough to stay precise however many days the tank is left on.
 pub struct World {
-    pub w: usize, pub h: usize, pub t: f32, pub spread: f32,
+    pub w: usize, pub h: usize, pub t: f32, pub up: f64, pub spread: f32,
     pub fish: Vec<Fish>, pub jellies: Vec<Jelly>, pub kelp: Vec<Kelp>, pub bubbles: Vec<Bubble>, pub pebbles: Vec<(V, u8)>,
     pub castle_at: Option<V>, pub rng: Rng,
     pub chest_at: Option<V>, pub chest_open: f32, pub chest_timer: f32,
@@ -94,7 +96,7 @@ impl World {
             let x = rng.range(-0.8, 0.8) * spread * z;
             Crab { x, z, to: x, pause: rng.range(0.0, 3.0), step: 0.0 }
         }).collect();
-        World { w, h, t: 0.0, spread, fish, jellies, kelp, bubbles: vec![], pebbles, castle_at,
+        World { w, h, t: 0.0, up: 0.0, spread, fish, jellies, kelp, bubbles: vec![], pebbles, castle_at,
             chest_at, chest_open: 0.0, chest_timer: rng.range(12.0, 30.0), cache: decor.iter().map(|_| None).collect(), decor, frame: 0, crabs,
             visitor: None, next_event: rng.range(40.0, 90.0), egg: None, flakes: vec![], feeding: None, eaten: 0, fry: false, ghost: None, night: 0.0, solo, festive: month() == 12, rng }
     }
@@ -102,7 +104,10 @@ impl World {
     pub fn cam(&self) -> Cam { Cam::new(V(0.6 * (self.t * 0.13).sin(), 0.1 * (self.t * 0.1).sin(), 0.0), self.w, self.h) } // a slow sway, so depth shows
 
     pub fn step(&mut self, dt: f32) {
-        self.t += dt;
+        // Every rate that t is multiplied by is a whole number of hundredths, so wrapping it at a multiple of
+        // 200 pi brings each sway and pulse round to where it was: no jump, and no loss of smoothness after days.
+        self.up += dt as f64;
+        self.t = (self.up % (200.0 * std::f64::consts::PI * 52.0)) as f32;
         let leaders: Vec<(V, f32)> = self.fish.iter().map(|f| (f.pos, f.speed)).collect();
         let shark = self.fish.iter().position(|f| f.sp == SHARK).map(|k| leaders[k].0);
         let castle = self.castle_at;
@@ -156,26 +161,27 @@ impl World {
             f.speed += (f.cruise * hurry * (1.0 - 0.5 * (d.abs() / PI)) - f.speed) * (dt * hurry).min(1.0);
             let fwd = f.pose().f;
             f.pos = f.pos + fwd * (f.speed * dt);
-            f.phase += dt * (2.0 + 6.0 * f.speed / f.size.sqrt());
+            f.phase = (f.phase + dt * (2.0 + 6.0 * f.speed / f.size.sqrt())) % (20.0 * PI); // wrapped where every use of it comes round, to stay precise
             if f.size > 0.45 && roll.0 < dt * 0.03 { self.bubbles.push(Bubble { pos: f.pos + fwd * (0.9 * f.size), age: 0.0, seed: roll.1 }); }
         }
         for j in self.jellies.iter_mut() {
             j.pos.0 += 0.12 * dt * (j.seed * 7.0).sin();
             j.pos.1 += 0.18 * dt * (self.t * 0.25 + j.seed).sin();
+            if j.pos.0.abs() > self.spread * j.pos.2 + 2.0 { j.pos.0 = -j.pos.0.signum() * (self.spread * j.pos.2 + 1.9); } // off one side, back in at the other
         }
         // crabs scuttle a little way along the sand, stop for a while, then go somewhere else
         for c in self.crabs.iter_mut() {
             if c.pause > 0.0 { c.pause -= dt; continue; }
             if (c.to - c.x).abs() < 0.05 { (c.pause, c.to) = (self.rng.range(2.0, 7.0), self.rng.range(-0.9, 0.9) * self.spread * c.z); continue; }
             c.x += (c.to - c.x).signum() * 0.45 * dt;
-            c.step += dt * 9.0;
+            c.step = (c.step + dt * 9.0) % (2.0 * PI);
         }
         // the chest opens by itself now and then and lets out a rush of bubbles
         if let Some(c) = self.chest_at {
             let was = self.chest_timer;
             self.chest_timer -= dt;
             // once the tank has run an hour, now and then something gets out as the lid lifts
-            if was >= 5.0 && self.chest_timer < 5.0 && self.ghost.is_none() && self.t > 3600.0 && self.rng.f() < 0.3 { self.ghost = Some(c + V(0.0, 0.3, 0.1)); }
+            if was >= 5.0 && self.chest_timer < 5.0 && self.ghost.is_none() && self.up > 3600.0 && self.rng.f() < 0.3 { self.ghost = Some(c + V(0.0, 0.3, 0.1)); }
             if self.chest_timer < 0.0 { self.chest_timer = self.rng.range(25.0, 50.0); }
             let want = if self.chest_timer < 5.0 { 1.0 } else { 0.0 }; // open for the last few seconds of each wait
             self.chest_open += (want - self.chest_open) * (dt * 2.5).min(1.0);
@@ -197,7 +203,7 @@ impl World {
             // a rubber duck after fifteen, a diver after thirty, a flying saucer after forty-five, and after two hours
             // the saucer may bring friends.
             const RARE: [(f32, usize); 4] = [(600.0, 11), (900.0, 7), (1800.0, 10), (2700.0, 8)]; // seconds running, and what that lets in
-            let open = RARE.iter().filter(|r| self.t > r.0).count();
+            let open = RARE.iter().filter(|r| self.up > r.0 as f64).count();
             let kind = self.egg.take().unwrap_or(if open > 0 && self.rng.f() < 0.15 {
                 RARE[(self.rng.f() * open as f32) as usize % open].1
             } else if self.night > 0.5 && self.rng.f() < 0.2 {
@@ -215,7 +221,7 @@ impl World {
                 self.fish[k].peek = 14.0; // one fish comes to have a look at you
             } else {
                 let dir = if self.rng.f() < 0.5 { 1.0 } else { -1.0 };
-                let fleet = kind == 9 || (kind == 8 && self.t > 7200.0 && self.rng.f() < 0.5); // 9 is only ever asked for
+                let fleet = kind == 9 || (kind == 8 && self.up > 7200.0 && self.rng.f() < 0.5); // 9 is only ever asked for
                 let kind = match kind { 6 => 3, 7 => 4, 8 | 9 => 5, 10 => 6, 11 => 7, 13 => 8, k => k }; // which kind of visitor that surprise is
                 let z = VISITOR_DEPTH[kind];
                 let lead = if kind == 3 || kind == 5 { 2.2 } else { VISITOR_LENGTH[kind] }; // the jellyfish and saucers trail their company behind them, so they can start right at the edge
@@ -235,7 +241,7 @@ impl World {
         }
         if gone { self.visitor = None; }
         // after half an hour one of the schools has young, which tag along
-        if !self.fry && self.t > 1800.0 {
+        if !self.fry && self.up > 1800.0 {
             self.fry = true;
             if let Some(l) = self.fish.iter().position(|f| f.sp > SHARK && f.sp < WHALE && f.leader.is_none()) {
                 for _ in 0..5 {
@@ -353,13 +359,13 @@ impl World {
             // a saucer that stops overhead lifts the first crab off the sand for a look, legs going, then sets it down again
             let lift = beam.filter(|_| n == 0).map_or(0.0, |top| 0.85 * smooth(1.4, 0.5, top.0.abs()));
             let at = V(c.x, FLOOR, c.z) * (1.0 - lift) + beam.unwrap_or(V(0.0, 0.0, 0.0)) * lift - V(0.0, 0.8 * lift, 0.0);
-            Body::Crab(upright(at, 0.0, 0.6), CrabShape { step: c.step + 14.0 * t * lift.min(0.1) * 10.0, wave: t * 2.0 + c.z })
+            Body::Crab(upright(at, 0.0, 0.6), CrabShape { step: if lift > 0.0 { t * 14.0 } else { c.step }, wave: t * 2.0 + c.z })
         }));
         if let Some(g) = self.ghost { bodies.push(Body::Ghost(upright(g, 0.0, 0.5), GhostShape(JellyShape { pulse: t * 1.5, t, seed: 1.0, col: [235.0, 240.0, 255.0] }))); }
         // A snail is always somewhere on the sand, taking most of half an hour to cross. Where it is goes by
         // the clock alone, so it carries on from the same place after the window is resized.
         let reach = self.spread * 6.9 + 1.0;
-        bodies.push(Body::Snail(upright(V((t * 0.008 + reach * 0.4).rem_euclid(2.0 * reach) - reach, FLOOR, 6.9), 0.0, 0.5)));
+        bodies.push(Body::Snail(upright(V(((self.up * 0.008) as f32 + reach * 0.4).rem_euclid(2.0 * reach) - reach, FLOOR, 6.9), 0.0, 0.5)));
         if let Some(v) = &self.visitor {
             let pose = Pose { pos: v.pos, f: V(v.dir, 0.0, 0.0), u: V(0.0, 1.0, 0.0), r: V(0.0, 0.0, v.dir), size: [1.4, 5.0, 1.6, 0.6, 0.9, 1.5, 1.3, 0.85, 1.5][v.kind] };
             // rocked a little about the line of sight, and lifted
@@ -398,7 +404,7 @@ impl World {
             }
         }
         // the kelp grows half as tall again over three hours
-        bodies.extend(self.kelp.iter().map(|k| Body::Kelp(Pose { pos: k.at, f: V(1.0, 0.0, 0.0), u: V(0.0, 1.0, 0.0), r: V(0.0, 0.0, 1.0), size: 1.0 + 0.5 * (t / 10800.0).min(1.0) }, KelpShape { blades: &k.blades, t })));
+        bodies.extend(self.kelp.iter().map(|k| Body::Kelp(Pose { pos: k.at, f: V(1.0, 0.0, 0.0), u: V(0.0, 1.0, 0.0), r: V(0.0, 0.0, 1.0), size: 1.0 + 0.5 * (self.up / 10800.0).min(1.0) as f32 }, KelpShape { blades: &k.blades, t })));
         bodies.extend(self.jellies.iter().map(|j| Body::Jelly(
             Pose { pos: j.pos, f: V(1.0, 0.0, 0.0), u: V(0.0, 1.0, 0.0), r: V(0.0, 0.0, 1.0), size: 0.8 },
             JellyShape { pulse: t * 2.2 + j.seed, t, seed: j.seed, col: j.col },
@@ -505,6 +511,13 @@ mod tests {
     }
 
     #[test]
+    fn jellyfish_stay_in_the_tank() {
+        let mut world = World::new(215, 59, 7);
+        for _ in 0..24 * 1800 { world.step(TICK); }
+        for j in &world.jellies { assert!(j.pos.0.abs() < world.spread * j.pos.2 + 3.0, "a jellyfish drifted off to {}", j.pos.0); }
+    }
+
+    #[test]
     fn a_visitor_crosses_and_leaves() {
         let mut world = World::new(215, 59, 7);
         for egg in [0, 7, 8, 9, 10, 11, 13] {
@@ -535,11 +548,11 @@ mod tests {
         let mut world = World::new(215, 59, 7);
         let mut seen = [0; 9];
         for _ in 0..4000 {
-            if world.t > 100.0 && world.t < 200.0 { world.t = 3000.0; } // skip ahead to a tank left running
+            if world.up > 100.0 && world.up < 200.0 { world.up = 3000.0; } // skip ahead to a tank left running
             (world.visitor, world.next_event) = (None, 0.0);
             world.step(TICK);
             if let Some(v) = &world.visitor {
-                assert!(v.kind < 4 || world.t > 600.0, "a rare one came early");
+                assert!(v.kind < 4 || world.up > 600.0, "a rare one came early");
                 seen[v.kind] += 1;
             }
         }
