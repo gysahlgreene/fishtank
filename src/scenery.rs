@@ -177,7 +177,17 @@ pub const CASTLE_MARKS: &[(V, u8, Rgb)] = &[
     (V(0.0, 1.4, -0.31), b'o', [255.0, 220.0, 110.0]),
 ];
 
-pub struct CastleShape { pub t: f32 }
+pub struct CastleShape { pub t: f32, pub marks: Vec<(V, u8, Rgb)> }
+
+impl CastleShape {
+    // lights: a string of coloured lamps along the front wall, each changing colour in turn
+    pub fn new(t: f32, lights: bool) -> CastleShape {
+        const LAMP: [Rgb; 4] = [[255.0, 80.0, 80.0], [255.0, 215.0, 80.0], [110.0, 235.0, 120.0], [110.0, 190.0, 255.0]];
+        let mut marks = CASTLE_MARKS.to_vec();
+        if lights { marks.extend((0..7).filter(|&n| n != 3).map(|n| (V(-0.66 + 0.22 * n as f32, 0.78, -0.6), b'*', LAMP[(n + (t * 1.5) as usize) % 4]))); }
+        CastleShape { t, marks }
+    }
+}
 
 pub fn tower(p: V, cx: f32, cz: f32, r: f32, top: f32, roof: f32, best: &mut (f32, u8)) {
     let rho = (p.0 - cx).hypot(p.2 - cz);
@@ -217,6 +227,28 @@ impl Shape for CastleShape {
         // roofs are hatched up toward their point, the doorway like a portcullis
         match part { ROOF => Some(V(p.0.round().clamp(-1.0, 1.0) - p.0, 0.5, 0.0)), DOOR => Some(V(0.0, 1.0, 0.0)), _ => None }
     }
-    fn marks(&self) -> &[(V, u8, Rgb)] { CASTLE_MARKS }
+    fn marks(&self) -> &[(V, u8, Rgb)] { &self.marks }
     fn straight(&self) -> bool { true }
+}
+
+// ---------- pumpkin ----------
+// Carved, with a light inside. It only turns up at the end of October.
+
+pub struct PumpkinShape;
+pub const GLOW: Rgb = [255.0, 225.0, 90.0];
+pub const PUMPKIN_MARKS: &[(V, u8, Rgb)] = &[
+    (V(-0.15, 0.4, -0.3), b'^', GLOW), (V(0.15, 0.4, -0.3), b'^', GLOW),
+    (V(-0.16, 0.2, -0.3), b'v', GLOW), (V(-0.08, 0.2, -0.3), b'v', GLOW), (V(0.0, 0.2, -0.3), b'v', GLOW), (V(0.08, 0.2, -0.3), b'v', GLOW), (V(0.16, 0.2, -0.3), b'v', GLOW),
+];
+
+impl Shape for PumpkinShape {
+    fn sdf(&self, p: V) -> (f32, u8) {
+        let (gourd, stalk) = (ell(p.0, p.1 - 0.3, p.2, 0.45, 0.31, 0.42), capsule(p, V(0.0, 0.58, 0.0), V(0.06, 0.74, 0.0), 0.05));
+        if stalk < gourd { (stalk, 1) } else { (gourd, 0) }
+    }
+    fn bounds(&self) -> (V, V) { (V(-0.5, 0.0, -0.47), V(0.5, 0.82, 0.47)) }
+    fn paint(&self, part: u8, p: V) -> Rgb {
+        if part == 1 { [90.0, 130.0, 60.0] } else if (p.0.atan2(-p.2) * 7.0).cos() > 0.9 { [205.0, 95.0, 20.0] } else { [245.0, 135.0, 30.0] } // ribbed
+    }
+    fn marks(&self) -> &[(V, u8, Rgb)] { PUMPKIN_MARKS }
 }

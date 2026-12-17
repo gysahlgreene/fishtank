@@ -45,7 +45,16 @@ fn main() {
     if has("--help") || has("-h") { println!("{HELP}"); return; }
     if has("--version") || has("-V") { println!("fishtank {}", env!("CARGO_PKG_VERSION")); return; }
     let (paint, compat) = (has("--water"), has("--compat"));
-    let egg = value("--egg").map(|k| k as usize % 14); // 0 submarine, 1 whale, 2 serpent, 3 a curious fish, 4 open the chest, 5 feeding time, 6 jellyfish drift, 7 rubber duck, 8 flying saucer, 9 three saucers, 10 diver, 11 message in a bottle, 12 a ghost from the chest, 13 anglerfish
+    let egg = value("--egg").map(|k| k as usize % 18); // 0 submarine, 1 whale, 2 serpent, 3 a curious fish, 4 open the chest, 5 feeding time, 6 jellyfish drift, 7 rubber duck, 8 flying saucer, 9 three saucers, 10 diver, 11 message in a bottle, 12 a ghost from the chest, 13 anglerfish, 14 dolphins, 15 giant squid, 16 the eel looks out, 17 the octopus moves house
+    // Dev aids: --date M-D and --moon 0..1 stand in for the calendar, and --night can take how dark (0.5 is dusk).
+    let date: Option<(u32, u32)> = args.iter().position(|a| a == "--date").and_then(|k| args.get(k + 1)).and_then(|v| { let (m, d) = v.split_once('-')?; Some((m.parse().ok()?, d.parse().ok()?)) }).or(has("--festive").then_some((12, 25)));
+    // by the clock and the calendar, unless told
+    let dress = |world: &mut World| {
+        let now = creatures::clock();
+        world.night = if has("--night") { value("--night").unwrap_or(1.0) } else if has("--day") { 0.0 } else { creatures::night(now.hour) };
+        world.moon = value("--moon").unwrap_or(now.moon);
+        world.season = date.map_or(creatures::season(now.month, now.day, now.weekday), |(m, d)| creatures::season(m, d, 0));
+    };
     let age = value("--age").unwrap_or(0.0) * 60.0; // pretend it has been running this many minutes already, to see what a long run brings
     if args.get(1).map(String::as_str) == Some("--html") {
         // Dev aid: one frame as an HTML page (--html seconds [cols rows]), to check the look outside a terminal.
@@ -53,8 +62,9 @@ fn main() {
         let (secs, w, h) = (num(2, 0.0), num(3, 190.0) as usize, num(4, 62.0) as usize);
         let mut world = World::new(w, h, 7);
         world.up = age as f64;
-        world.night = if has("--night") { 1.0 } else { 0.0 };
-        (world.egg, world.festive) = (egg, world.festive || has("--festive"));
+        dress(&mut world);
+        if !has("--night") { world.night = 0.0; } // the same picture whatever time it is run
+        world.egg = egg;
         if egg.is_some() { world.next_event = 0.0; }
         for _ in 0..(secs * 30.0) as usize { world.step(1.0 / 30.0); }
         let mut frame = Frame::new(w, h, paint, compat);
@@ -108,16 +118,16 @@ fn main() {
             let up = world.up; // the tank is new but it has been running just as long, which is what the rare visitors go by
             world = World::new(w, h, seed);
             world.up = up;
-            (world.egg, world.festive) = (egg, world.festive || has("--festive"));
+            world.egg = egg;
             if egg.is_some() { world.next_event = 0.0; }
         }
+        dress(&mut world);
         // in steps of a tenth of a second at most, so a slow frame rate keeps everything at its real speed
         for k in 0..(dt / 0.1).ceil() as usize { world.step((dt - 0.1 * k as f32).min(0.1)); }
-        world.night = if has("--night") { 1.0 } else if has("--day") { 0.0 } else { creatures::night() }; // by the clock, unless told
         world.render(&mut frame);
         if stats {
             // also what is passing through, and how long until the next thing, to check the surprises without guessing
-            let passing = world.visitor.as_ref().map_or("nothing", |v| ["submarine", "whale", "serpent", "jellyfish", "duck", "saucer", "diver", "bottle", "anglerfish"][v.kind]);
+            let passing = world.visitor.as_ref().map_or("nothing", |v| ["submarine", "whale", "serpent", "jellyfish", "duck", "saucer", "diver", "bottle", "anglerfish", "dolphins", "squid"][v.kind]);
             frame.label(&format!(" {w}x{h}  {} swimmers  {fps:.0} fps  running {:.0} min  passing: {passing}{}  next in {:.0}s ", world.fish.len() + world.jellies.len(), world.up / 60.0, if world.ghost.is_some() { " + ghost" } else { "" }, world.next_event.max(0.0)));
         }
         frame.ansi(&mut out);
